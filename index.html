@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>City Escape — ڕزگاربوونی شەوانە</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #070a12;
+      font-family: system-ui, -apple-system, sans-serif;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    #hud {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      left: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 10;
+    }
+    .pill {
+      background: rgba(10, 15, 28, 0.78);
+      color: #f4f7ff;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 12px;
+      padding: 8px 12px;
+      font-size: 14px;
+      font-weight: 600;
+      backdrop-filter: blur(8px);
+    }
+    #msg {
+      position: fixed;
+      top: 64px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(180, 30, 50, 0.9);
+      color: #fff;
+      padding: 8px 16px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      display: none;
+      z-index: 20;
+    }
+    #joy-zone {
+      position: fixed;
+      left: 18px;
+      bottom: 22px;
+      width: 124px;
+      height: 124px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      z-index: 15;
+    }
+    #joy-knob {
+      position: absolute;
+      left: 38px;
+      top: 38px;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.45);
+    }
+    #controls-right {
+      position: fixed;
+      right: 18px;
+      bottom: 26px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      z-index: 15;
+    }
+    .btn {
+      width: 72px;
+      height: 54px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      background: rgba(20, 30, 55, 0.85);
+      color: #fff;
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .btn:active { transform: scale(0.95); }
+    #overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(6, 9, 18, 0.9);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      color: #fff;
+      text-align: center;
+      padding: 24px;
+      z-index: 30;
+    }
+    #start-btn {
+      margin-top: 16px;
+      padding: 12px 28px;
+      border-radius: 12px;
+      border: none;
+      background: #22c55e;
+      color: #06110a;
+      font-size: 17px;
+      font-weight: 800;
+    }
+  </style>
+</head>
+<body>
+  <div id="hud">
+    <div class="pill" id="keys-hud">کلیل: 0 / 4</div>
+    <div class="pill" id="status-hud">دەرگا: قفڵکراو</div>
+  </div>
+  <div id="msg">ئاگاداربە! کامێرای چاودێری تۆی بینی</div>
+
+  <div id="joy-zone"><div id="joy-knob"></div></div>
+  <div id="controls-right">
+    <button class="btn" id="sprint-btn">ڕاکردن</button>
+    <button class="btn" id="jump-btn">بازدان</button>
+  </div>
+
+  <div id="overlay">
+    <h2 style="margin:0 0 8px;">ڕزگاربوونی شەوانە لە شار</h2>
+    <p style="margin:0;max-width:340px;line-height:1.6;color:#cbd5e1;">
+      ٤ کلیلەکە کۆبکەرەوە و بگەڕێوە بۆ دەروازەی سەوز. خۆت لە تیشکی کامێرای چاودێری بپارێزە.
+    </p>
+    <button id="start-btn">دەست پێ بکە</button>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://unpkg.com/three@0.160.0/build/three.module.js';
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x070a12);
+    scene.fog = new THREE.FogExp2(0x070a12, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(65, window.innerWidth / window.innerHeight, 0.1, 220);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.AmbientLight(0x334155, 1.1));
+    const dirLight = new THREE.DirectionalLight(0x93c5fd, 1.2);
+    dirLight.position.set(25, 40, 20);
+    dirLight.castShadow = true;
+    scene.add(dirLight);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(140, 140),
+      new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.9 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const colliders = [];
+    const bMat = new THREE.MeshStandardMaterial({ color: 0x242c3d, roughness: 0.8 });
+    const positions = [
+      [-18, -18, 12, 24, 12], [18, -16, 14, 30, 14],
+      [-20, 18, 14, 22, 12], [22, 20, 12, 26, 14],
+      [0, -28, 22, 10, 10], [0, 32, 18, 10, 10]
+    ];
+    for (const [x, z, w, h, d] of positions) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), bMat);
+      m.position.set(x, h / 2, z);
+      m.castShadow = true;
+      m.receiveShadow = true;
+      scene.add(m);
+      colliders.push(m);
+    }
+
+    const player = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.55, 1.2, 6, 12),
+      new THREE.MeshStandardMaterial({ color: 0x38bdf8 })
+    );
+    player.position.set(0, 1.15, 10);
+    player.castShadow = true;
+    scene.add(player);
+
+    const exitGate = new THREE.Mesh(
+      new THREE.BoxGeometry(5, 5, 1.2),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x450a0a })
+    );
+    exitGate.position.set(0, 2.5, -36);
+    scene.add(exitGate);
+
+    const keyCoords = [[-10, -8], [12, -6], [-12, 10], [12, 12]];
+    const keys = keyCoords.map(([x, z]) => {
+      const k = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.75, 0),
+        new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0x713f12 })
+      );
+      k.position.set(x, 1.3, z);
+      scene.add(k);
+      return { mesh: k, collected: false };
+    });
+
+    const camPivot = new THREE.Group();
+    camPivot.position.set(0, 8, 0);
+    scene.add(camPivot);
+    const spot = new THREE.SpotLight(0xff2a55, 22, 28, Math.PI / 6, 0.5);
+    spot.position.set(0, 0, 0);
+    const spotTarget = new THREE.Object3D();
+    spotTarget.position.set(0, 0, 12);
+    camPivot.add(spot);
+    camPivot.add(spotTarget);
+    spot.target = spotTarget;
+
+    let keysCount = 0;
+    let unlocked = false;
+    let started = false;
+    let velY = 0;
+    let onGround = true;
+    let sprinting = false;
+    let yaw = 0;
+    let joyX = 0, joyY = 0, joyId = null;
+    let lookId = null, lastLookX = 0;
+
+    const joyZone = document.getElementById('joy-zone');
+    const joyKnob = document.getElementById('joy-knob');
+    const keysHud = document.getElementById('keys-hud');
+    const statusHud = document.getElementById('status-hud');
+    const msgEl = document.getElementById('msg');
+
+    function showMsg(text) {
+      msgEl.textContent = text;
+      msgEl.style.display = 'block';
+      clearTimeout(showMsg._t);
+      showMsg._t = setTimeout(() => { msgEl.style.display = 'none'; }, 1600);
+    }
+
+    joyZone.addEventListener('touchstart', (e) => {
+      const t = e.changedTouches[0];
+      joyId = t.identifier;
+    }, { passive: false });
+
+    document.addEventListener('touchmove', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyId) {
+          const r = joyZone.getBoundingClientRect();
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height / 2;
+          let dx = t.clientX - cx;
+          let dy = t.clientY - cy;
+          const max = 42;
+          const dist = Math.hypot(dx, dy);
+          if (dist > max) { dx = (dx / dist) * max; dy = (dy / dist) * max; }
+          joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+          joyX = dx / max;
+          joyY = dy / max;
+        } else if (t.identifier === lookId) {
+          yaw -= (t.clientX - lastLookX) * 0.007;
+          lastLookX = t.clientX;
+        }
+      }
+    }, { passive: false });
+
+    document.addEventListener('touchstart', (e) => {
+      for (const t of e.changedTouches) {
+        if (t.clientX > window.innerWidth * 0.45 && lookId === null) {
+          lookId = t.identifier;
+          lastLookX = t.clientX;
+        }
+      }
+    }, { passive: true });
+
+    const endTouch = (e) => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === joyId) {
+          joyId = null; joyX = 0; joyY = 0;
+          joyKnob.style.transform = 'translate(0px, 0px)';
+        }
+        if (t.identifier === lookId) lookId = null;
+      }
+    };
+    document.addEventListener('touchend', endTouch);
+    document.addEventListener('touchcancel', endTouch);
+
+    document.getElementById('jump-btn').addEventListener('click', () => {
+      if (onGround) { velY = 9.5; onGround = false; }
+    });
+    const sprintBtn = document.getElementById('sprint-btn');
+    sprintBtn.addEventListener('touchstart', () => { sprinting = true; });
+    sprintBtn.addEventListener('touchend', () => { sprinting = false; });
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+      document.getElementById('overlay').style.display = 'none';
+      started = true;
+    });
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (started) {
+        const speed = sprinting ? 11 : 6.5;
+        const forward = new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw));
+        const right = new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw));
+        const move = new THREE.Vector3()
+          .addScaledVector(forward, -joyY)
+          .addScaledVector(right, joyX);
+
+        const prevX = player.position.x;
+        const prevZ = player.position.z;
+        player.position.x += move.x * speed * dt;
+        player.position.z += move.z * speed * dt;
+
+        for (const c of colliders) {
+          const box = new THREE.Box3().setFromObject(c);
+          if (
+            player.position.x > box.min.x - 0.6 && player.position.x < box.max.x + 0.6 &&
+            player.position.z > box.min.z - 0.6 && player.position.z < box.max.z + 0.6 &&
+            player.position.y < box.max.y
+          ) {
+            player.position.x = prevX;
+            player.position.z = prevZ;
+          }
+        }
+
+        velY -= 24 * dt;
+        player.position.y += velY * dt;
+        if (player.position.y <= 1.15) {
+          player.position.y = 1.15;
+          velY = 0;
+          onGround = true;
+        }
+
+        for (const k of keys) {
+          if (!k.collected) {
+            k.mesh.rotation.y += 2.2 * dt;
+            if (k.mesh.position.distanceTo(player.position) < 2.2) {
+              k.collected = true;
+              k.mesh.visible = false;
+              keysCount++;
+              keysHud.textContent = `کلیل: ${keysCount} / 4`;
+              showMsg('کلیلێکت دۆزییەوە!');
+              if (keysCount === 4) {
+                unlocked = true;
+                exitGate.material.color.setHex(0x22c55e);
+                exitGate.material.emissive.setHex(0x052e16);
+                statusHud.textContent = 'دەرگا: کرایەوە!';
+                showMsg('هەموو کلیلەکان کۆکرانەوە! بڕۆ بۆ دەروازەی سەوز');
+              }
+            }
+          }
+        }
+
+        if (unlocked && player.position.distanceTo(exitGate.position) < 4.5) {
+          showMsg('پیرۆزە! لە شار ڕزگارت بوو');
+          started = false;
+        }
+
+        camPivot.rotation.y = Math.sin(clock.elapsedTime * 0.7) * 1.1;
+        const distToCam = player.position.distanceTo(camPivot.position);
+        if (distToCam < 16 && Math.abs(Math.atan2(player.position.x - camPivot.position.x, player.position.z - camPivot.position.z) - camPivot.rotation.y) < 0.35) {
+          player.position.set(0, 1.15, 10);
+          showMsg('کامێرای چاودێری تۆی بینی! گەڕایتەوە سەرەتا');
+        }
+      }
+
+      const camOffset = new THREE.Vector3(Math.sin(yaw) * 9, 5.5, Math.cos(yaw) * 9);
+      camera.position.lerp(player.position.clone().add(camOffset), 0.12);
+      camera.lookAt(player.position.x, player.position.y + 1.2, player.position.z);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
